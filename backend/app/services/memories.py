@@ -233,6 +233,21 @@ async def hint_imported(db: AsyncSession, findings: list[Finding], entity_id: uu
     return hinted
 
 
+async def rehint_changed(db: AsyncSession, findings: list[Finding], entity_id: uuid.UUID) -> None:
+    """Импорт поменял признак находки (CWE): прежняя подсказка могла перестать подходить.
+    Открытым — правило заново, у закрытых подсказка только снимается."""
+    if not findings:
+        return
+    path = await db.scalar(select(Entity.path_cache).where(Entity.id == entity_id))
+    rules = await load_rules(db, path)
+    by_id = {r.memory.id: r for r in rules}
+    for finding in findings:
+        if finding.status in OPEN_STATUSES:
+            _set_hint(db, finding, pick(rules, finding, path))
+        elif finding.memory_id is not None and not _still_applies(by_id, finding, path):
+            _clear_hint(db, finding)
+
+
 _LIGHT = (
     load_only(
         Finding.entity_id, Finding.status, Finding.scanner, Finding.rule_id, Finding.cwe,

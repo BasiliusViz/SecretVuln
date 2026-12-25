@@ -25,6 +25,7 @@ from datetime import date
 from pathlib import Path
 from typing import IO, Any
 from xml.etree import ElementTree as ET
+from xml.parsers import expat
 
 from app.models.intel import IntelSource
 from app.services.sarif.parser import CVE_RE
@@ -218,26 +219,41 @@ def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]
 
 
+class _DtdGuard:
+    """Отказ от DOCTYPE средствами самого expat: поиск по байтам обходится кодировкой (UTF-16).
+
+    Объявление типа бывает только до корневого элемента, поэтому после него проверка не нужна."""
+
+    def __init__(self) -> None:
+        self.done = False
+        self._parser = expat.ParserCreate()
+        self._parser.StartDoctypeDeclHandler = self._reject
+        self._parser.EntityDeclHandler = self._reject
+        self._parser.StartElementHandler = self._root
+
+    def _reject(self, *_: Any) -> None:
+        raise IntelFormatError("XML с DOCTYPE/ENTITY не поддерживается")
+
+    def _root(self, *_: Any) -> None:
+        self.done = True
+
+    def feed(self, chunk: bytes) -> None:
+        if not self.done:
+            self._parser.Parse(chunk, False)
+
+
 def _xml_events(stream: IO[bytes]) -> Iterator[tuple[str, ET.Element]]:
     """События start/end кусками. DOCTYPE/ENTITY не принимаем (XXE, «миллиард смешков»)."""
     parser = ET.XMLPullParser(events=("start", "end"))
-    # DOCTYPE стоит только до корневого элемента, но пролог может быть сколь угодно длинным
-    # (комментарии) — проверяем каждый кусок, пока не начался корень; хвост — на стык кусков
-    in_root, tail = False, b""
+    guard = _DtdGuard()
     try:
         while chunk := stream.read(CHUNK):
-            if not in_root:
-                window = (tail + chunk).upper()
-                if b"<!DOCTYPE" in window or b"<!ENTITY" in window:
-                    raise IntelFormatError("XML с DOCTYPE/ENTITY не поддерживается")
-                tail = chunk[-16:]
+            guard.feed(chunk)  # раньше основного разбора: сущности не должны раскрываться
             parser.feed(chunk)
-            for event in parser.read_events():
-                in_root = True
-                yield event
+            yield from parser.read_events()
         parser.close()
         yield from parser.read_events()
-    except ET.ParseError as e:
+    except (ET.ParseError, expat.ExpatError) as e:
         raise IntelFormatError(f"Ошибка разбора XML: {e}") from e
 
 

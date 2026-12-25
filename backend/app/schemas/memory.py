@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.models.decision_request import DecisionType, ReasonTag
 
 CONDITIONS = ("scanner", "rule_id", "cwe", "path_glob")
-CWE_RE = re.compile(r"CWE-(\d+)(?!\d)", re.IGNORECASE)
+CWE_RE = re.compile(r"CWE-(\d{1,6})(?!\d)|(\d{1,6})$", re.IGNORECASE)
 
 
 def _blank_to_none(value: str | None) -> str | None:
@@ -51,12 +51,10 @@ class _Conditions(BaseModel):
         # в находках хранится только «CWE-89» — правило с «CWE-89: Improper …» или «89» иначе не совпадёт
         if v is None:
             return None
-        if v.isdigit():
-            return f"CWE-{int(v)}"
         m = CWE_RE.match(v)
         if not m:
             raise ValueError("Укажите CWE в виде CWE-89")
-        return f"CWE-{int(m.group(1))}"
+        return f"CWE-{int(m.group(1) or m.group(2))}"
 
 
 class MemoryCreate(_Conditions):

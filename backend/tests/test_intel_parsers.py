@@ -209,3 +209,13 @@ def test_xml_doctype_after_long_prolog_rejected(tmp_path):
     )
     with pytest.raises(IntelFormatError, match="DOCTYPE"):
         _rows(IntelSource.bdu, xml)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-16-le", "utf-16-be"])
+def test_xml_doctype_utf16_rejected(tmp_path, encoding):
+    # в UTF-16 байтовой последовательности «<!DOCTYPE» нет — отказывать должен сам парсер
+    xml = tmp_path / "bdu.xml"
+    text = '<?xml version="1.0" encoding="UTF-16"?><!DOCTYPE v [<!ENTITY a "b">]><vulnerabilities/>'
+    xml.write_bytes(text.encode(encoding))
+    with pytest.raises(IntelFormatError, match="DOCTYPE"):
+        _rows(IntelSource.bdu, xml)
