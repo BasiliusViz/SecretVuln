@@ -199,3 +199,13 @@ def test_zip_member_over_limit_rejected_by_header(tmp_path, monkeypatch):
         zf.writestr("cwec.xml", b"<a>" + b" " * (2 * 1024 * 1024) + b"</a>")
     with pytest.raises(IntelFormatError, match="после распаковки"):
         _rows(IntelSource.cwe, path)
+
+def test_xml_doctype_after_long_prolog_rejected(tmp_path):
+    # DOCTYPE за длинным комментарием в прологе — проверка не только первых 64 КБ
+    xml = tmp_path / "bdu.xml"
+    xml.write_bytes(
+        b'<?xml version="1.0"?>\n<!--' + b"x" * 200_000 + b'-->\n'
+        b'<!DOCTYPE v [<!ENTITY a "b">]><vulnerabilities/>'
+    )
+    with pytest.raises(IntelFormatError, match="DOCTYPE"):
+        _rows(IntelSource.bdu, xml)

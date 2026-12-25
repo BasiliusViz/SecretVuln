@@ -112,6 +112,9 @@ async def apply_import(db: AsyncSession, imp: Import, runs: list[SarifRun]) -> d
                 existing.help_text = result.help
                 if existing.cves != result.cves:
                     existing.cves = result.cves
+                # старые находки могли остаться без CWE (CodeQL до 0022) — догоняем при повторном импорте
+                if result.cwe and existing.cwe != result.cwe:
+                    existing.cwe = result.cwe
                 to_enrich.append(existing.id)
                 if existing.status == FindingStatus.fixed:
                     await set_status(db, existing, FindingStatus.new, now=now, policy=policy)

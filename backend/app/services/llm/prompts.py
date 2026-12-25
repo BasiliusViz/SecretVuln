@@ -208,7 +208,11 @@ def build_messages(
     )
     reference = _intel_lines(intel) if intel else []
     if reference:
-        content += "\n<reference_data>\n" + "\n".join(reference) + "\n</reference_data>"
+        # та же граница: названия из справочников тоже внешние данные
+        content += (
+            f"\n<reference_data id={boundary}>\n" + "\n".join(reference)
+            + f"\n</reference_data id={boundary}>"
+        )
     return [
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": content},

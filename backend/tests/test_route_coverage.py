@@ -64,6 +64,7 @@ ROUTES: dict[tuple[str, str], str] = {
     # справочники обогащения (intel:manage — только глобальное)
     ("GET", "/api/v1/intel"): "global",
     ("POST", "/api/v1/intel/{source}"): "global",
+    ("GET", "/api/v1/intel/cwe-categories"): "global",  # справочник без путей проектов
     ("POST", "/api/v1/metrics/aggregate"): "list",
     # выводы ИИ
     ("GET", "/api/v1/findings/{finding_id}/analyses"): "point",

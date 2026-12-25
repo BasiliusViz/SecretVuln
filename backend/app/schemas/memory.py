@@ -1,3 +1,4 @@
+import re
 import uuid
 from datetime import datetime
 from typing import Literal
@@ -7,6 +8,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.models.decision_request import DecisionType, ReasonTag
 
 CONDITIONS = ("scanner", "rule_id", "cwe", "path_glob")
+CWE_RE = re.compile(r"CWE-(\d+)(?!\d)", re.IGNORECASE)
 
 
 def _blank_to_none(value: str | None) -> str | None:
@@ -42,6 +44,19 @@ class _Conditions(BaseModel):
     @classmethod
     def _strip(cls, v):
         return _blank_to_none(v) if isinstance(v, str) else v
+
+    @field_validator("cwe")
+    @classmethod
+    def _cwe_id(cls, v: str | None) -> str | None:
+        # в находках хранится только «CWE-89» — правило с «CWE-89: Improper …» или «89» иначе не совпадёт
+        if v is None:
+            return None
+        if v.isdigit():
+            return f"CWE-{int(v)}"
+        m = CWE_RE.match(v)
+        if not m:
+            raise ValueError("Укажите CWE в виде CWE-89")
+        return f"CWE-{int(m.group(1))}"
 
 
 class MemoryCreate(_Conditions):

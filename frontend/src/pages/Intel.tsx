@@ -76,7 +76,10 @@ function SourceCard({ item, onChanged }: { item: IntelSource; onChanged: () => P
 
   const upload = async () => {
     const file = fileRef.current?.files?.[0];
-    if (!file) return;
+    if (!file) {
+      setError(t("intel.chooseFile"));
+      return;
+    }
     setUploading(true);
     setError(null);
     const form = new FormData();

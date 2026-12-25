@@ -561,3 +561,20 @@ async def test_mcp_list_memories_and_get_finding(db, two_teams):
     assert got["memory"]["id"] == str(wide.id) and got["memory"]["scope"] == "a"
     assert (await agent_tools.get_finding(db, p, "SV-11"))["memory"] is None
     assert finding.memory_id == wide.id
+
+
+@pytest.mark.parametrize(
+    ("cwe", "stored"),
+    [("CWE-89: Improper Neutralization", "CWE-89"), ("89", "CWE-89"), ("cwe-79", "CWE-79")],
+)
+async def test_create_normalizes_cwe(client, db, admin, cwe, stored):
+    entity = await make_entity(db)
+    r = await client.post(URL, headers=admin[1], json={"entity_id": str(entity.id), **FP, "cwe": cwe})
+    assert r.status_code == 201, r.text
+    assert r.json()["cwe"] == stored
+
+
+async def test_create_rejects_bad_cwe(client, db, admin):
+    entity = await make_entity(db)
+    r = await client.post(URL, headers=admin[1], json={"entity_id": str(entity.id), **FP, "cwe": "SQL"})
+    assert r.status_code == 422, r.text

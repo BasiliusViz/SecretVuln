@@ -101,9 +101,14 @@ async def load_source(
     """Загрузить файл в справочник. Коммитит сам; ошибка не поднимается — она в состоянии."""
     user = await db.get(User, user_id) if user_id else None
     error: str | None = None
+    # таймаут «зависшей» загрузки считаем от старта в воркере, а не от постановки в очередь
+    state = await get_state(db, source, lock=True)
+    state.started_at = datetime.now(timezone.utc)
+    await db.commit()
     try:
         parsed = await replace_source(db, source, path)
-        updated = await recompute_findings(db)
+        # сводные поля находок (cves/epss/kev/bdu) от CWE не зависят — пересчёт не нужен
+        updated = 0 if source == IntelSource.cwe else await recompute_findings(db)
         state = await get_state(db, source)
         state.status = IntelStatus.ok
         state.record_count = parsed.count

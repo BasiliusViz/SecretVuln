@@ -175,12 +175,12 @@ async def load_intel(ctx: dict, source: str, storage_key: str, user_id: str | No
                     db, src, path, user_id=uuid.UUID(user_id) if user_id else None
                 )
         logger.info("Intel %s: %s", source, state.status.value)
-    except Exception:  # файл не достали из хранилища — источник не должен висеть в loading
+    except Exception:  # хранилище или БД подвели — источник не должен висеть в loading
         logger.exception("Intel %s: load job failed", source)
         async with session_factory() as db:
             state = await get_state(db, src)
             state.status = IntelStatus.failed
-            state.error = "Не удалось прочитать загруженный файл из хранилища"
+            state.error = "Загрузка прервалась: не удалось прочитать файл или записать данные. Подробности — в журнале воркера"
             await db.commit()
     finally:
         try:

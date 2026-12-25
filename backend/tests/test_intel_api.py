@@ -131,3 +131,18 @@ async def test_list_sources_overview(client, admin, db):
     # файл KEV от 19.11.2026 — сегодня он не моложе 7 дней только в будущем; проверяем логику
     assert by["kev"]["stale"] == ((datetime.now(timezone.utc).date() - date(2026, 11, 19)).days > 7)
     assert by["epss"]["status"] == "idle" and by["epss"]["stale"] is False
+
+
+async def test_cwe_categories(client, admin, db):
+    from app.models import IntelCwe
+
+    db.add_all([
+        IntelCwe(cwe_id="CWE-89", name="SQLi", category="Injection"),
+        IntelCwe(cwe_id="CWE-79", name="XSS", category="Injection"),
+        IntelCwe(cwe_id="CWE-502", name="Deser", category="Resource Control"),
+        IntelCwe(cwe_id="CWE-1", name="x", category=None),
+    ])
+    await db.commit()
+    r = await client.get("/api/v1/intel/cwe-categories", headers=admin[1])
+    assert r.status_code == 200, r.text
+    assert r.json() == ["Injection", "Resource Control"]

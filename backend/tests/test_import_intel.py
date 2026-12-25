@@ -88,3 +88,23 @@ async def test_builtin_cwe_seed_only_when_empty(db):
     assert state.status == IntelStatus.ok and state.record_count == n
     assert await seed_builtin_cwe(db) == 0
     assert await db.scalar(select(func.count()).select_from(IntelCwe)) == n
+
+
+async def test_reimport_fills_missing_cwe(db):
+    # находка CodeQL осталась без CWE (до 0022) — повторный импорт того же отчёта его проставляет
+    import json
+
+    e = await make_entity(db)
+    sarif = json.loads(make_sarif("CodeQL", [{"rule_id": "py/sql-injection", "fp": "a"}]))
+    await apply_import(db, await make_import(db, e), parse_sarif(json.dumps(sarif).encode()))
+    await db.commit()
+    f = await db.scalar(select(Finding))
+    assert f.cwe is None
+
+    sarif["runs"][0]["tool"]["driver"]["rules"] = [
+        {"id": "py/sql-injection", "properties": {"tags": ["security", "external/cwe/cwe-089"]}}
+    ]
+    await apply_import(db, await make_import(db, e), parse_sarif(json.dumps(sarif).encode()))
+    await db.commit()
+    f = await db.scalar(select(Finding).execution_options(populate_existing=True))
+    assert f.cwe == "CWE-89"

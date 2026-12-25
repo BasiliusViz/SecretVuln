@@ -221,16 +221,20 @@ def _local(tag: str) -> str:
 def _xml_events(stream: IO[bytes]) -> Iterator[tuple[str, ET.Element]]:
     """События start/end кусками. DOCTYPE/ENTITY не принимаем (XXE, «миллиард смешков»)."""
     parser = ET.XMLPullParser(events=("start", "end"))
-    first = True
+    # DOCTYPE стоит только до корневого элемента, но пролог может быть сколь угодно длинным
+    # (комментарии) — проверяем каждый кусок, пока не начался корень; хвост — на стык кусков
+    in_root, tail = False, b""
     try:
         while chunk := stream.read(CHUNK):
-            if first:
-                head = chunk[:65536].upper()
-                if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+            if not in_root:
+                window = (tail + chunk).upper()
+                if b"<!DOCTYPE" in window or b"<!ENTITY" in window:
                     raise IntelFormatError("XML с DOCTYPE/ENTITY не поддерживается")
-                first = False
+                tail = chunk[-16:]
             parser.feed(chunk)
-            yield from parser.read_events()
+            for event in parser.read_events():
+                in_root = True
+                yield event
         parser.close()
         yield from parser.read_events()
     except ET.ParseError as e:

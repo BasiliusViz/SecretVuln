@@ -4,7 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 
 import { apiJson } from "../api/json";
 import { OPEN_STATUSES } from "../api/types";
-import type { EntityNode, Finding, Group, MetricResult } from "../api/types";
+import type { EntityNode, Finding, Group } from "../api/types";
 import { useCan } from "../auth/AuthContext";
 import { AiVerdictBadge, AiVerdictFilter, applyAiVerdictFilter } from "../components/AiVerdictBadge";
 import { DueBadge } from "../components/DueBadge";
@@ -84,17 +84,16 @@ export function Findings() {
       setEntities([...(r.data ?? [])].sort((a, b) => a.path.localeCompare(b.path))),
     );
     void apiJson<string[]>("/api/v1/tags").then((r) => setTags(r.data ?? []));
-    // Отдельного списка категорий нет — берём категории открытых находок из метрик
-    void apiJson<MetricResult>("/api/v1/metrics/aggregate", "POST", { metric: "count", group_by: "cwe_category" }).then(
-      (r) =>
-        setCategories(
-          (r.data?.rows ?? [])
-            .map((row) => row.key)
-            .filter((k): k is string => !!k)
-            .sort((a, b) => a.localeCompare(b)),
-        ),
-    );
+    void apiJson<string[]>("/api/v1/intel/cwe-categories").then((r) => setCategories(r.data ?? []));
   }, []);
+
+  // Переход по ссылке на ту же страницу (/vulnerabilities?kev=true) не пересоздаёт компонент —
+  // фильтры из адреса подхватываем при каждой его смене
+  useEffect(() => {
+    setStatusFilter(searchParams.get("status") ?? "");
+    setEntityFilter(searchParams.get("entity_id") ?? "");
+    setKevOnly(searchParams.get("kev") === "true");
+  }, [searchParams]);
 
   const canSeeGroups = can("group:read");
   useEffect(() => {

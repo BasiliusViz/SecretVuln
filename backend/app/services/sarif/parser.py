@@ -41,7 +41,8 @@ CWE_PREFIX_RE = re.compile(r"CWE-(\d+)(?!\d)", re.IGNORECASE)
 
 def _cwe_id(value: str) -> str | None:
     m = CWE_PREFIX_RE.match(value.strip())
-    return f"CWE-{m.group(1)}" if m else None
+    # CodeQL пишет «cwe-089», справочник — «CWE-89»
+    return f"CWE-{int(m.group(1))}" if m else None
 
 
 def _extract_cwe(rule: dict[str, Any] | None) -> str | None:
@@ -55,7 +56,7 @@ def _extract_cwe(rule: dict[str, Any] | None) -> str | None:
             return _cwe_id(tag)
         if "external/cwe/" in tag_lower:
             last = tag.rstrip("/").split("/")[-1]  # CodeQL: external/cwe/cwe-502
-            return f"CWE-{last}" if last.isdigit() else _cwe_id(last)
+            return f"CWE-{int(last)}" if last.isdigit() else _cwe_id(last)
     for rel in rule.get("relationships", []):
         target = rel.get("target", {})
         tid = target.get("id", "")

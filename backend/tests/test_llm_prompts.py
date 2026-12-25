@@ -196,7 +196,9 @@ INTEL = {
 
 def test_intel_goes_to_reference_block_outside_finding_data():
     text = _user_text(build_messages(_finding(), intel=INTEL))
-    finding_part, reference = text.split("<reference_data>")
+    finding_part, reference = text.split("<reference_data id=")
+    boundary = finding_part.split("<finding_data id=")[1].split(">")[0]
+    assert reference.startswith(boundary + ">")
     assert "</finding_data" in finding_part and "EPSS" not in finding_part
     assert "CWE-89 — SQL Injection (категория: Injection)" in reference
     assert "CVE-2021-44228: EPSS 94.4% (перцентиль 100)" in reference
@@ -204,11 +206,11 @@ def test_intel_goes_to_reference_block_outside_finding_data():
     assert "БДУ BDU:2021-05969: Критический" in reference
     assert "CVE-2099-0001: нет данных в справочниках" in reference
     assert "устарели данные источников: kev" in reference
-    assert reference.rstrip().endswith("</reference_data>")
+    assert reference.rstrip().endswith(f"</reference_data id={boundary}>")
 
 
 def test_no_reference_block_without_intel():
-    assert "<reference_data>" not in _user_text(build_messages(_finding()))
+    assert "<reference_data" not in _user_text(build_messages(_finding()))
 
 
 def test_reference_block_drops_malformed_ids():

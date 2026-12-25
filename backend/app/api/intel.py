@@ -13,12 +13,13 @@ from datetime import date, datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import Principal, require_permission
 from app.core.config import get_settings
 from app.db.session import get_db
-from app.models.intel import IntelSource, IntelStatus
+from app.models.intel import IntelCwe, IntelSource, IntelStatus
 from app.services import storage
 from app.services.intel.loader import get_state
 from app.services.intel.read import is_loading, sources_overview
@@ -67,6 +68,19 @@ async def list_sources(
     db: AsyncSession = Depends(get_db),
 ) -> list[IntelSourceRead]:
     return [IntelSourceRead(**s) for s in await sources_overview(db)]
+
+
+@router.get("/cwe-categories", response_model=list[str])
+async def cwe_categories(
+    _: Principal = Depends(require_permission("finding", "read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[str]:
+    """Все категории CWE из справочника — для фильтра списка уязвимостей (справочник не секретный)."""
+    rows = await db.scalars(
+        select(IntelCwe.category).where(IntelCwe.category.is_not(None)).distinct()
+        .order_by(IntelCwe.category)
+    )
+    return list(rows)
 
 
 @router.post(
