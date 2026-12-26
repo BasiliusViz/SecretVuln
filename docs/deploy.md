@@ -23,6 +23,7 @@ http://localhost:8080 (другой порт: `-Port 8090` или `SV_HTTP_PORT`
 Наружу открыт только веб-сервер; база и Redis доступны только внутри сети compose.
 HTTPS здесь нет, поэтому интерфейс слушает только `127.0.0.1`. Для доступа по сети поставьте
 перед ним прокси с TLS; если прокси на другой машине — `SV_HTTP_BIND=0.0.0.0` в `.env.prod`.
+За прокси в журнале аудита вместо IP пользователя будет адрес прокси.
 
 ## Администратор
 
@@ -57,13 +58,16 @@ dc cp postgres:/tmp/db.dump backups/db.dump
 dc cp api:/data/sarif backups/sarif
 ```
 
-Восстановление (текущие данные будут заменены; на новой машине сначала верните `.env.prod`
-и выполните запуск):
+Восстановление (текущая база удаляется целиком; на новой машине сначала верните `.env.prod`
+и выполните запуск). База создаётся заново: иначе копия старой версии смешается с новыми
+таблицами. Недостающие миграции применит последняя команда.
 
 ```
-dc stop api worker
+dc --profile mcp stop api worker mcp
 dc cp backups/db.dump postgres:/tmp/db.dump
-dc exec postgres pg_restore -U secretvuln -d secretvuln --clean --if-exists /tmp/db.dump
+dc exec postgres dropdb -U secretvuln --force secretvuln
+dc exec postgres createdb -U secretvuln secretvuln
+dc exec postgres pg_restore -U secretvuln -d secretvuln --exit-on-error /tmp/db.dump
 dc run --rm --no-deps -u root -v ./backups/sarif:/restore api sh -c "cp -r /restore/. /data/sarif/ && chown -R app /data/sarif"
 dc up -d
 ```

@@ -143,6 +143,7 @@ async def update_widget(
     principal: Principal = Depends(_reader),
     db: AsyncSession = Depends(get_db),
 ):
+    await lock_owner(db, principal.user.id)
     widget = await _own(db, principal, widget_id)
     before = audit.snapshot(widget, audit.FIELDS["dashboard_widget"])
     if "title" in data.model_fields_set:
@@ -173,6 +174,7 @@ async def delete_widget(
     principal: Principal = Depends(_reader),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
+    await lock_owner(db, principal.user.id)
     widget = await _own(db, principal, widget_id)
     audit.record_audit(
         db, principal.user, audit.DASHBOARD_WIDGET_DELETE,

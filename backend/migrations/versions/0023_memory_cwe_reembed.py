@@ -22,7 +22,7 @@ def upgrade() -> None:
         UPDATE triage_memories
            SET cwe = 'CWE-' || coalesce(nullif(ltrim(substring(cwe from '[Cc][Ww][Ee]-(\d+)'), '0'), ''), '0')
          WHERE cwe IS NOT NULL
-           AND cwe !~ '^CWE-\d+$'
+           AND cwe !~ '^CWE-(0|[1-9]\d*)$'
            AND cwe ~ '[Cc][Ww][Ee]-\d+'
         """
     )

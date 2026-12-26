@@ -89,7 +89,9 @@ export function WidgetEditor({
   const save = async () => {
     setSaving(true);
     setError(null);
-    const body = { title: title.trim() || null, width, config };
+    // настройки не менялись — не шлём: проект виджета мог стать недоступен, а название сменить можно
+    const same = widget && JSON.stringify(widget.config) === JSON.stringify(config);
+    const body = { title: title.trim() || null, width, ...(same ? {} : { config }) };
     const res = widget
       ? await apiJson(`/api/v1/dashboard/widgets/${widget.id}`, "PATCH", body)
       : await apiJson("/api/v1/dashboard/widgets", "POST", body);

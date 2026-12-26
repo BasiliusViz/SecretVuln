@@ -11,7 +11,7 @@ Vulnerability management платформа: импорт находок без�
 - **Авторизация**: Casbin, роли и права настраиваются в админке; **аутентификация**: local (bcrypt напрямую, НЕ passlib) + LDAP (ldap3, dev — контейнер lldap), JWT (pyjwt)
 - **Файлы SARIF**: диск (`SV_STORAGE_PATH`, путь относительный — API и воркер запускать из `backend/`) или S3/MinIO (`SV_STORAGE_BACKEND=s3`, порт 9002)
 - **Frontend**: React 19 + TypeScript (Vite 7), react-router 7, react-i18next, Recharts; dev-сервер проксирует /api на :8000
-- **Деплой**: docker-compose (dev); Helm — заглушка
+- **Деплой**: `docker-compose.yml` — dev-инфраструктура, `docker-compose.prod.yml` — весь продукт; Helm — заглушка
 
 ## Ключевые решения (не нарушать)
 
@@ -50,6 +50,7 @@ Vulnerability management платформа: импорт находок без�
 | `mcp_server.py`, `services/agent_tools.py` | MCP для агентов (порт `SV_MCP_PORT`), инструменты поверх тех же запросов |
 | `api/memories.py`, `services/memories.py` | Правила команды (`triage_memories`): сопоставление, подсказка `findings.memory_id`, пересчёт, предложения |
 | `api/intel.py`, `services/intel/` | Справочники EPSS/KEV/БДУ/CWE: загрузка (`parsers`, `loader`), сводные поля находок (`enrich`), блок `intel` и устаревание (`read`), встроенный CWE и `backfill-intel` (`builtin`, `data/cwe.json`) |
+| `api/dashboard.py`, `services/dashboard.py`, `schemas/dashboard.py` | Личные виджеты «Обзора»: CRUD, порядок, стандартный набор, совместимость вида и метрики |
 | `services/masking.py` | Маскирование секретов и `is_secret_finding` (эмбеддинги и промпт ИИ) |
 | `services/embeddings.py`, `services/similarity.py` | Векторы находок (`finding_embeddings`, pgvector), «Похожие», поиск по смыслу |
 | `authz/enforcer.py`, `authz/permissions.py`, `authz/rbac_model.conf` | Casbin: enforcer, каталог прав, модель |
@@ -80,6 +81,7 @@ Vulnerability management платформа: импорт находок без�
 | `i18n/ru.json` | **Все строки интерфейса** |
 | `pages/` | `Dashboard`, `Assets` (раздел «Проекты»), `Findings` (раздел «Уязвимости»), `Imports`, `Groups`, `Roles`, `Audit` (журнал аудита), `Memories` («Правила команды»), `Login` |
 | `components/AuditTable.tsx` | Таблица журнала: раскрытие изменений, пагинация (страница `/audit` и вкладка проекта) |
+| `components/dashboard/` | Виджеты: карточка, графики, конструктор |
 | `api/client.ts` | `apiFetch`: Bearer-токен, редирект на логин при 401 |
 
 **UI-тесты и проверка всего (`frontend/e2e/`, `scripts/`)**
@@ -114,10 +116,12 @@ Vulnerability management платформа: импорт находок без�
 - **Этап 8 «Векторная база»** — сделан, прошёл ревью, в `main`: pgvector, `finding_embeddings` (`source_updated_at`), маскирование, `embed_pending` в воркере, `/findings/{id}/similar`, MCP `find_similar` и `search_findings(query)`, триажёр `triage-v2`; UI — блок «Похожие находки» в окне SV-N, «На основе похожих» в «Анализ ИИ». Открытое — `docs/stage8-handoff.md`. Проверка на живой модели (`bge-m3`) — когда будет. **Дальше — этап 9** (порядок — в спеке этапа 6).
 - **Этап 9 «Память команды»** — сделан (бэкенд + фронтенд): правила команды (`triage_memories`, право `memory:manage`), подсказка на находке и «Запросить по правилу», предложения после 3 одобренных решений, MCP `list_memories`, промпт `triage-v3`, страница `/memories`. Подробно — `docs/architecture.md`, раздел «Память команды»; открытое — `docs/stage9-handoff.md`.
 - **Этап 10 «Обогащение»** — сделан (бэкенд + фронтенд), прошёл ревью, в `main`, запушен: справочники EPSS, CISA KEV, БДУ ФСТЭК, CWE (`intel_*`, право `intel:manage`, `POST /intel/{source}` → воркер `load_intel`, лимит распаковки), сводные поля находки (`cves`, `epss_max`, `kev`, `has_bdu`), `findings.cwe` — только `CWE-N` (миграция 0022), блок «Угрозы» в SV-N, страница `/intel`, фильтры EPSS/KEV/БДУ/категория CWE, плитка KEV, промпт `triage-v4`, MCP. Открытое (мелочи ревью) — `docs/stage10-handoff.md`.
-- **Отложено, пока не попросят**: Helm/деплой (Dockerfile ещё нет — понадобятся при первом реальном деплое), конструктор дашборд-виджетов — `docs/superpowers/specs/2026-10-05-stage6-dashboard-widgets.md`.
+- **Готовый вариант (26.12.2026)** — в `main`: запуск всего продукта в Docker (`scripts/start.ps1`, `docker-compose.prod.yml`, `docs/deploy.md`), личные виджеты дашборда (`dashboard_widgets`, миграция 0024), страницы в списке уязвимостей (`X-Total-Count`), мелочи этапа 10. Прошёл ревью. **Дальше** — улучшения по выбору пользователя: `docs/next-session.md`.
+- **Отложено, пока не попросят**: Helm.
 
 ## Документы
 
+- `docs/deploy.md` — запуск в Docker, админ, обновление, копии, ИИ, LDAP
 - `docs/testing.md` — тесты: `check-all`, UI-тесты на Playwright, как писать новые
 - `docs/architecture.md` — подробно по подсистемам: модель данных, импорт, владельцы, auth/LDAP, группы, Casbin, история проекта
 - `docs/superpowers/specs/` — спеки этапов; `docs/superpowers/plans/` — планы

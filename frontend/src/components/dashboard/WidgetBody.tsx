@@ -30,6 +30,7 @@ const STATUS_ORDER = [
   "new", "triaged", "confirmed", "in_progress", "false_positive", "risk_accepted", "fixed",
 ];
 const PIE_SLICES = 5;
+const MAX_GROUPS = 50; // столько групп отдаёт /metrics/aggregate
 const TOOLTIP = {
   background: "var(--bg-card)",
   border: "1px solid var(--border)",
@@ -201,6 +202,9 @@ export function WidgetBody({ config, entityId }: { config: WidgetConfig; entityI
               <b>{fmt(s.value)}</b>
             </li>
           ))}
+          {rows.length >= MAX_GROUPS && (
+            <li className="stat-hint">{t("widgets.truncated", { count: MAX_GROUPS })}</li>
+          )}
         </ul>
       </div>
     );

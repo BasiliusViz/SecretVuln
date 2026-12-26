@@ -85,8 +85,14 @@ export function Findings() {
     const id = ++requestId.current;
     void apiJson<Finding[]>(`/api/v1/findings?${query}&offset=${offset}`).then((r) => {
       if (id !== requestId.current) return;
+      const count = Number(r.headers?.get("X-Total-Count") ?? r.data?.length ?? 0);
+      if (offset > 0 && offset >= count) {
+        // список сократился, пока листали, — на последнюю существующую страницу
+        setPage({ query, offset: Math.max(0, Math.ceil(count / PAGE_SIZE) - 1) * PAGE_SIZE });
+        return;
+      }
       setFindings(r.data ?? []);
-      setTotal(Number(r.headers?.get("X-Total-Count") ?? r.data?.length ?? 0));
+      setTotal(count);
     });
   }, [query, offset]);
 

@@ -987,6 +987,7 @@
     "autoTitle": "{{metric}} {{group}}",
     "value": "Значение",
     "other": "Прочее",
+    "truncated": "Учтены только {{count}} крупнейших групп",
     "noValue": "Не указано",
     "overdueBadge": "есть",
     "widthName": {
