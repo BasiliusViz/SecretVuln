@@ -225,6 +225,7 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 4
     job_timeout = 300
+    health_check_interval = 30  # для `arq --check` (healthcheck в docker-compose.prod.yml)
 
 
 _pool: ArqRedis | None = None

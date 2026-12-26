@@ -1,0 +1,10 @@
+node_modules
+dist
+build
+data
+.env
+.env.*
+*.tsbuildinfo
+playwright-report
+test-results
+e2e/.auth
