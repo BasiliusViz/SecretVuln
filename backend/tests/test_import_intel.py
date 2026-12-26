@@ -9,7 +9,7 @@ from app.models.intel import IntelBdu, IntelBduCve, IntelSource, IntelSourceStat
 from app.services.import_processing import apply_import
 from app.services.intel.builtin import backfill_cves, seed_builtin_cwe
 from app.services.sarif import parse_sarif
-from tests.factories import make_entity, make_finding, make_import, make_sarif
+from tests.factories import make_entity, make_finding, make_import, make_memory, make_sarif
 
 
 async def _intel(db):
@@ -108,3 +108,32 @@ async def test_reimport_fills_missing_cwe(db):
     await db.commit()
     f = await db.scalar(select(Finding).execution_options(populate_existing=True))
     assert f.cwe == "CWE-89"
+
+
+async def test_reimport_cwe_change_recomputes_memory_hint(db):
+    # правило по старому CWE не должно оставаться подсказкой после смены CWE
+    import json
+
+    def report(cwe: str) -> bytes:
+        sarif = json.loads(make_sarif("CodeQL", [{"rule_id": "py/x", "fp": "a"}]))
+        sarif["runs"][0]["tool"]["driver"]["rules"] = [
+            {"id": "py/x", "properties": {"tags": [f"external/cwe/{cwe}"]}}
+        ]
+        return json.dumps(sarif).encode()
+
+    e = await make_entity(db)
+    old = await make_memory(db, e, cwe="CWE-79")
+    await apply_import(db, await make_import(db, e), parse_sarif(report("cwe-079")))
+    await db.commit()
+    assert (await db.scalar(select(Finding))).memory_id == old.id
+
+    await apply_import(db, await make_import(db, e), parse_sarif(report("cwe-089")))
+    await db.commit()
+    f = await db.scalar(select(Finding).execution_options(populate_existing=True))
+    assert f.cwe == "CWE-89" and f.memory_id is None
+
+    new = await make_memory(db, e, cwe="CWE-22")
+    await apply_import(db, await make_import(db, e), parse_sarif(report("cwe-022")))
+    await db.commit()
+    f = await db.scalar(select(Finding).execution_options(populate_existing=True))
+    assert f.memory_id == new.id

@@ -1,0 +1,137 @@
+# Весь продукт целиком. Запуск: scripts/start.ps1 или
+#   docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
+# Инструкция — docs/deploy.md. Dev-инфраструктура — отдельный docker-compose.yml.
+name: secretvuln-app
+
+x-backend: &backend
+  image: secretvuln-app/backend:latest
+  pull_policy: never   # образ собирает сервис migrate
+  # Необязательные настройки (SV_AI_*, SV_LDAP_* …) берутся из .env.prod как есть
+  env_file: .env.prod
+  extra_hosts:
+    - "host.docker.internal:host-gateway"   # например, Ollama на хосте
+  volumes:
+    - files:/data/sarif   # общий для API и воркера
+
+# environment сильнее env_file
+x-backend-env: &backend-env
+  SV_DEBUG: "false"
+  SV_DATABASE_URL: postgresql+asyncpg://secretvuln:${SV_DB_PASSWORD:?задайте SV_DB_PASSWORD в .env.prod}@postgres:5432/secretvuln
+  SV_REDIS_URL: redis://redis:6379/0
+  SV_STORAGE_BACKEND: local
+  SV_STORAGE_PATH: /data/sarif
+  SV_JWT_SECRET: ${SV_JWT_SECRET:?задайте SV_JWT_SECRET в .env.prod}
+  SV_LDAP_ENABLED: ${SV_LDAP_ENABLED:-false}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: secretvuln
+      POSTGRES_PASSWORD: ${SV_DB_PASSWORD:?задайте SV_DB_PASSWORD в .env.prod}
+      POSTGRES_DB: secretvuln
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # по TCP: временный сервер инициализации слушает только сокет
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U secretvuln -d secretvuln"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    pull_policy: build
+    build: ./backend
+    environment: *backend-env
+    command: sh -c "alembic upgrade head && python -m app.cli seed-roles --missing-only"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,sys,urllib.request as u; sys.exit(json.load(u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4))['status'] != 'ok')"]
+      interval: 10s
+      timeout: 6s
+      retries: 6
+      start_period: 20s
+    restart: unless-stopped
+
+  worker:
+    <<: *backend
+    environment: *backend-env
+    command: arq app.worker.WorkerSettings
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "arq", "--check", "app.worker.WorkerSettings"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  # MCP для агентов: docker compose ... --profile mcp up -d. Доступен через web: /mcp
+  mcp:
+    <<: *backend
+    profiles: ["mcp"]
+    environment:
+      <<: *backend-env
+      SV_MCP_HOST: 0.0.0.0
+      SV_MCP_PORT: "8002"
+    command: python -m app.mcp_server
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8002), 3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  web:
+    image: secretvuln-app/web:latest
+    pull_policy: build
+    build: ./frontend
+    ports:
+      - "${SV_HTTP_BIND:-127.0.0.1}:${SV_HTTP_PORT:-8080}:8080"   # HTTPS нет — наружу только через прокси с TLS
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  files:

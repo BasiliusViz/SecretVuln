@@ -574,7 +574,8 @@ async def test_create_normalizes_cwe(client, db, admin, cwe, stored):
     assert r.json()["cwe"] == stored
 
 
-async def test_create_rejects_bad_cwe(client, db, admin):
+@pytest.mark.parametrize("bad", ["SQL", "9" * 20, "CWE-" + "9" * 20])
+async def test_create_rejects_bad_cwe(client, db, admin, bad):
     entity = await make_entity(db)
-    r = await client.post(URL, headers=admin[1], json={"entity_id": str(entity.id), **FP, "cwe": "SQL"})
+    r = await client.post(URL, headers=admin[1], json={"entity_id": str(entity.id), **FP, "cwe": bad})
     assert r.status_code == 422, r.text

@@ -35,3 +35,7 @@ frontend/playwright-report/
 frontend/test-results/
 frontend/e2e/.auth/
 *.tsbuildinfo
+
+# Production docker compose
+.env.prod
+backups/

@@ -15,11 +15,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # Нули убираем как текст: приведение к int упало бы на длинном номере из чужого отчёта
     # Правило с «CWE-89: Improper …» или «89» не совпадало с находкой, где теперь только «CWE-89»
     op.execute(
         r"""
         UPDATE triage_memories
-           SET cwe = 'CWE-' || substring(cwe from '[Cc][Ww][Ee]-(\d+)')::int
+           SET cwe = 'CWE-' || coalesce(nullif(ltrim(substring(cwe from '[Cc][Ww][Ee]-(\d+)'), '0'), ''), '0')
          WHERE cwe IS NOT NULL
            AND cwe !~ '^CWE-\d+$'
            AND cwe ~ '[Cc][Ww][Ee]-\d+'
@@ -28,15 +29,15 @@ def upgrade() -> None:
     op.execute(
         r"""
         UPDATE triage_memories
-           SET cwe = 'CWE-' || trim(cwe)::int
-         WHERE cwe ~ '^\s*\d+\s*$'
+           SET cwe = 'CWE-' || coalesce(nullif(ltrim(trim(cwe), '0'), ''), '0')
+         WHERE cwe ~ '^\s*\d{1,6}\s*$'
         """
     )
     # CodeQL «cwe-089» сохранялся с ведущим нулём и не находился в справочнике
     op.execute(
         r"""
         UPDATE findings
-           SET cwe = 'CWE-' || substring(cwe from '^CWE-(\d+)$')::int
+           SET cwe = 'CWE-' || coalesce(nullif(ltrim(substring(cwe from '^CWE-(\d+)$'), '0'), ''), '0')
          WHERE cwe ~ '^CWE-0\d*$'
         """
     )

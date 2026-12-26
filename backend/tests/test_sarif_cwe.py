@@ -29,6 +29,9 @@ def _sarif(rule: dict) -> bytes:
     ({"properties": {"tags": ["CWE-89: Improper Neutralization of Special Elements"]}}, "CWE-89"),
     ({"properties": {"tags": ["security", "cwe-79"]}}, "CWE-79"),
     ({"properties": {"tags": ["external/cwe/cwe-502"]}}, "CWE-502"),
+    ({"properties": {"tags": ["external/cwe/089"]}}, "CWE-89"),
+    ({"properties": {"tags": ["external/cwe/\u00b2"]}}, None),
+    ({"properties": {"tags": ["CWE-" + "9" * 40]}}, None),
     ({"relationships": [{"target": {"id": "CWE-22: Path Traversal"}}]}, "CWE-22"),
     ({"properties": {"tags": ["CWE-abc"]}}, None),
 ])

@@ -36,7 +36,8 @@ class SarifRun:
 
 
 # Только номер: Semgrep пишет теги вида «CWE-89: Improper Neutralization …», справочник ищет «CWE-89»
-CWE_PREFIX_RE = re.compile(r"CWE-(\d+)(?!\d)", re.IGNORECASE)
+# Длина ограничена: отчёт — чужие данные, а колонка короткая
+CWE_PREFIX_RE = re.compile(r"CWE-(\d{1,6})(?!\d)", re.IGNORECASE)
 
 
 def _cwe_id(value: str) -> str | None:
@@ -56,7 +57,7 @@ def _extract_cwe(rule: dict[str, Any] | None) -> str | None:
             return _cwe_id(tag)
         if "external/cwe/" in tag_lower:
             last = tag.rstrip("/").split("/")[-1]  # CodeQL: external/cwe/cwe-502
-            return f"CWE-{int(last)}" if last.isdigit() else _cwe_id(last)
+            return _cwe_id(last) or _cwe_id(f"CWE-{last}")
     for rel in rule.get("relationships", []):
         target = rel.get("target", {})
         tid = target.get("id", "")

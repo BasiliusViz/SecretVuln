@@ -17,7 +17,7 @@ from app.services.entity_tree import branch_allowed, branch_rejection_message, r
 from app.services.events import record_event
 from app.services.finding_state import due_from, policy_for_entity, set_status
 from app.services.intel.enrich import enrich_findings
-from app.services.memories import hint_imported
+from app.services.memories import hint_imported, rehint_changed
 from app.services.ownership import build_resolver, reassign_entity
 from app.services.sarif import SarifRun, get_normalizer
 
@@ -85,6 +85,7 @@ async def apply_import(db: AsyncSession, imp: Import, runs: list[SarifRun]) -> d
     now = datetime.now(timezone.utc)
     seen: dict[str, set[str]] = {}
     to_hint: list[Finding] = []  # новые и переоткрытые — им подбирается правило команды
+    cwe_changed: list[Finding] = []  # у прежних сменился CWE — подсказку пересчитать
     to_enrich: list[uuid.UUID] = []  # новые и обновлённые — сводные поля из справочников
 
     for run in runs:
@@ -115,6 +116,7 @@ async def apply_import(db: AsyncSession, imp: Import, runs: list[SarifRun]) -> d
                 # старые находки могли остаться без CWE (CodeQL до 0022) — догоняем при повторном импорте
                 if result.cwe and existing.cwe != result.cwe:
                     existing.cwe = result.cwe
+                    cwe_changed.append(existing)
                 to_enrich.append(existing.id)
                 if existing.status == FindingStatus.fixed:
                     await set_status(db, existing, FindingStatus.new, now=now, policy=policy)
@@ -172,6 +174,7 @@ async def apply_import(db: AsyncSession, imp: Import, runs: list[SarifRun]) -> d
 
     await enrich_findings(db, to_enrich)
 
+    await rehint_changed(db, [f for f in cwe_changed if f not in to_hint], imp.entity_id)
     hinted = await hint_imported(db, to_hint, imp.entity_id)
 
     closed, warnings = 0, []
