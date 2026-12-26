@@ -618,7 +618,9 @@
       "sla": "SLA",
       "imports": "Импорты",
       "memories": "Правила команды",
-      "dashboard": "Дашборд"
+      "dashboard": "Дашборд",
+      "intel": "Справочники",
+      "agents": "Агенты и ИИ"
     },
     "action": {
       "label": "Действие",
@@ -690,6 +692,9 @@
         "delete": "Удаление виджета",
         "reorder": "Порядок виджетов",
         "defaults": "Стандартный набор виджетов"
+      },
+      "intel": {
+        "load": "Загрузка справочника"
       }
     },
     "targetType": {
@@ -703,9 +708,14 @@
       "service_account": "Сервисный аккаунт",
       "api_token": "API-токен",
       "memory": "Правило команды",
-      "dashboard_widget": "Виджет дашборда"
+      "dashboard_widget": "Виджет дашборда",
+      "intel_source": "Справочник",
+      "finding": "Уязвимость"
     },
     "fieldName": {
+      "record_count": "Записей",
+      "file_date": "Дата файла",
+      "error": "Ошибка",
       "name": "Название",
       "slug": "Слаг",
       "path_cache": "Путь",

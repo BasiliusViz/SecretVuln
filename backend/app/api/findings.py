@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import ValidationError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -246,7 +246,7 @@ async def findings_query(
             Finding.assignee_group_id.in_(my_groups),
         ))
     if order == "severity":
-        q = q.order_by(Finding.severity, Finding.first_seen)
+        q = q.order_by(Finding.severity, Finding.first_seen, Finding.number)
     elif order == "number":
         q = q.order_by(Finding.number.desc())
     elif order == "due_at":
@@ -254,7 +254,7 @@ async def findings_query(
     elif order == "epss_max":
         q = q.order_by(Finding.epss_max.desc().nulls_last(), Finding.number.desc())
     else:
-        q = q.order_by(Finding.last_seen.desc())
+        q = q.order_by(Finding.last_seen.desc(), Finding.number.desc())
     return q
 
 
@@ -282,9 +282,12 @@ async def list_findings(
     order: Literal["last_seen", "severity", "number", "due_at", "epss_max"] = "last_seen",
     limit: int = Query(100, le=500),
     offset: int = Query(0, ge=0),
+    *,
+    response: Response,
     principal: Principal = Depends(require_permission("finding", "read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[FindingRead]:
+    """Страница списка; сколько всего подходит под фильтры — в заголовке `X-Total-Count`."""
     q = await findings_query(
         db, principal,
         entity_id=entity_id, include_descendants=include_descendants, severity=severity,
@@ -294,6 +297,10 @@ async def list_findings(
         ai_verdicts=ai_verdict, no_ai_verdict=no_ai_verdict, has_memory=has_memory,
         kev=kev, min_epss=min_epss, has_bdu=has_bdu, cwe_category=cwe_category, order=order,
     )
+    total = await db.scalar(
+        select(func.count()).select_from(q.order_by(None).with_only_columns(Finding.id).subquery())
+    )
+    response.headers["X-Total-Count"] = str(total)
     result = await db.scalars(q.offset(offset).limit(limit))
     return await to_read(db, list(result))
 

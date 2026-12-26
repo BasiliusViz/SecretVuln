@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 
@@ -21,6 +21,8 @@ const EPSS_STEPS = [1, 10, 50] as const;
 const ORDERS = ["last_seen", "due_at", "severity", "number", "epss_max"] as const;
 const CELL = { padding: "8px 12px" } as const;
 const HEAD = { padding: "8px 12px", fontWeight: 500 } as const;
+
+const PAGE_SIZE = 50;
 
 export function Findings() {
   const { t } = useTranslation();
@@ -48,7 +50,7 @@ export function Findings() {
   const [tags, setTags] = useState<string[]>([]);
   const requestId = useRef(0);
 
-  const load = useCallback(() => {
+  const query = useMemo(() => {
     const params = new URLSearchParams();
     if (severityFilter) params.set("severity", severityFilter);
     if (statusFilter === OPEN) OPEN_STATUSES.forEach((st) => params.append("status", st));
@@ -68,14 +70,25 @@ export function Findings() {
     if (hasBdu) params.set("has_bdu", "true");
     if (cweCategory) params.set("cwe_category", cweCategory);
     params.set("order", order);
-    params.set("limit", "200");
+    params.set("limit", String(PAGE_SIZE));
+    return params.toString();
+  }, [severityFilter, statusFilter, entityFilter, withChildren, teamFilter, tagFilter, overdueOnly, aiFilter, hasMemory, kevOnly, minEpss, hasBdu, cweCategory, order]);
+
+  // Страница привязана к набору фильтров: сменились фильтры — снова первая
+  const [page, setPage] = useState({ query: "", offset: 0 });
+  const offset = page.query === query ? page.offset : 0;
+  const [total, setTotal] = useState(0);
+
+  const load = useCallback(() => {
     // Фильтры меняются быстрее, чем приходят ответы — игнорируем устаревший ответ,
     // если за время запроса уже стартовал более новый.
     const id = ++requestId.current;
-    void apiJson<Finding[]>(`/api/v1/findings?${params}`).then((r) => {
-      if (id === requestId.current) setFindings(r.data ?? []);
+    void apiJson<Finding[]>(`/api/v1/findings?${query}&offset=${offset}`).then((r) => {
+      if (id !== requestId.current) return;
+      setFindings(r.data ?? []);
+      setTotal(Number(r.headers?.get("X-Total-Count") ?? r.data?.length ?? 0));
     });
-  }, [severityFilter, statusFilter, entityFilter, withChildren, teamFilter, tagFilter, overdueOnly, aiFilter, hasMemory, kevOnly, minEpss, hasBdu, cweCategory, order]);
+  }, [query, offset]);
 
   useEffect(load, [load]);
 
@@ -258,11 +271,11 @@ export function Findings() {
           ))}
         </select>
         {findings !== null && (
-          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("vulns.count", { count: findings.length })}</span>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>{t("vulns.count", { count: total })}</span>
         )}
       </div>
 
-      <div className="card" style={{ padding: 0, overflow: "hidden" }}>
+      <div className="card" style={{ padding: 0, overflowX: "auto" }}>
         {findings === null ? (
           <p style={{ color: "var(--text-muted)", margin: 0, padding: 16 }}>{t("common.loading")}</p>
         ) : findings.length === 0 ? (
@@ -354,6 +367,19 @@ export function Findings() {
           </table>
         )}
       </div>
+      {findings !== null && total > PAGE_SIZE && (
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 12 }}>
+          <span style={{ fontSize: 12, color: "var(--text-muted)" }}>
+            {t("audit.shown", { from: Math.min(offset + 1, total), to: offset + findings.length, total })}
+          </span>
+          <button disabled={offset === 0} onClick={() => setPage({ query, offset: Math.max(0, offset - PAGE_SIZE) })}>
+            {t("audit.prev")}
+          </button>
+          <button disabled={offset + PAGE_SIZE >= total} onClick={() => setPage({ query, offset: offset + PAGE_SIZE })}>
+            {t("audit.next")}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -6,6 +6,8 @@ export interface ApiResult<T> {
   data: T | null;
   /** Текст ошибки из `detail` ответа FastAPI (строка или список ошибок валидации) */
   error: string | null;
+  /** Заголовки ответа (например, X-Total-Count); нет, если запрос не дошёл */
+  headers?: Headers;
 }
 
 /** JSON-запрос к API с токеном: разбирает ответ и текст ошибки. Не бросает исключений. */
@@ -25,7 +27,7 @@ export async function apiJson<T>(url: string, method = "GET", body?: unknown): P
   } catch {
     parsed = text;
   }
-  if (res.ok) return { ok: true, status: res.status, data: parsed as T, error: null };
+  if (res.ok) return { ok: true, status: res.status, data: parsed as T, error: null, headers: res.headers };
 
   const detail = (parsed as { detail?: unknown } | null)?.detail;
   let error: string | null = null;

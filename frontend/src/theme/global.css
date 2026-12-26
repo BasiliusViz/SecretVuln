@@ -237,6 +237,7 @@ button:disabled {
 select,
 input,
 textarea {
+  padding: 6px 10px;
   font-family: inherit;
   color: var(--text-primary);
   background: var(--bg-page);

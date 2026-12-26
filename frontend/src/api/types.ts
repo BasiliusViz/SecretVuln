@@ -466,4 +466,6 @@ export const AUDIT_ACTION_GROUPS: Record<string, string[]> = {
   imports: ["import."],
   memories: ["memory."],
   dashboard: ["dashboard_widget."],
+  intel: ["intel."],
+  agents: ["service_account.", "token.", "ai_triage."],
 };

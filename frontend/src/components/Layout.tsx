@@ -59,6 +59,12 @@ export function Layout() {
         style={{
           width: 200,
           flexShrink: 0,
+          boxSizing: "border-box",
+          // на длинных страницах меню, тема и «Выйти» остаются на экране
+          position: "sticky",
+          top: 0,
+          height: "100vh",
+          overflowY: "auto",
           background: "var(--bg-sidebar)",
           borderRight: "1px solid var(--border)",
           padding: "16px 10px",
