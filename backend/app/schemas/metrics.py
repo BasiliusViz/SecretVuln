@@ -3,13 +3,14 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from app.models.finding import Severity
+from app.models.finding import FindingStatus, Severity
 
 Metric = Literal[
-    "count", "opened", "resolved", "overdue", "sla_ratio", "mttr_days", "ai_agreement"
+    "count", "total", "opened", "resolved", "overdue", "sla_ratio", "mttr_days", "ai_agreement"
 ]
 GroupBy = Literal[
-    "none", "severity", "scanner", "team", "entity", "week", "ai_agent", "ai_model", "cwe_category"
+    "none", "severity", "scanner", "team", "entity", "week", "ai_agent", "ai_model", "cwe_category",
+    "status", "rule_id", "cwe",
 ]
 Period = Literal["7d", "30d", "90d", "365d"]
 
@@ -19,6 +20,8 @@ class MetricFilters(BaseModel):
 
     severity: list[Severity] = Field(default_factory=list, max_length=5)
     scanner: str | None = Field(default=None, max_length=100)
+    # сужает выборку метрики, а не расширяет: count — открытые из перечисленных
+    status: list[FindingStatus] = Field(default_factory=list, max_length=len(FindingStatus))
     # проект вместе с поддеревом
     entity_id: uuid.UUID | None = None
     tag: str | None = Field(default=None, max_length=64)

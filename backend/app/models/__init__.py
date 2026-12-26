@@ -2,6 +2,7 @@ from app.models.ai_analysis import AiAnalysis, AiAnalysisKind, AiReviewStatus, A
 from app.models.api_token import ApiToken
 from app.models.audit_log import AuditLog
 from app.models.base import Base
+from app.models.dashboard_widget import DashboardWidget, WidgetWidth
 from app.models.decision_request import DecisionRequest, DecisionStatus, DecisionType, ReasonTag
 from app.models.entity import Entity, RepoType
 from app.models.finding import Finding, FindingStatus, Severity
@@ -70,4 +71,6 @@ __all__ = [
     "IntelSource",
     "IntelSourceState",
     "IntelStatus",
+    "DashboardWidget",
+    "WidgetWidth",
 ]

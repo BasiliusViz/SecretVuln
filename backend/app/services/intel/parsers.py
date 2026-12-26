@@ -227,6 +227,9 @@ class _DtdGuard:
     def __init__(self) -> None:
         self.done = False
         self._parser = expat.ParserCreate()
+        # expat >= 2.6 откладывает разбор недочитанных токенов — сторож не должен отставать
+        if hasattr(self._parser, "SetReparseDeferralEnabled"):
+            self._parser.SetReparseDeferralEnabled(False)
         self._parser.StartDoctypeDeclHandler = self._reject
         self._parser.EntityDeclHandler = self._reject
         self._parser.StartElementHandler = self._root
@@ -241,6 +244,10 @@ class _DtdGuard:
         if not self.done:
             self._parser.Parse(chunk, False)
 
+    def close(self) -> None:
+        if not self.done:
+            self._parser.Parse(b"", True)
+
 
 def _xml_events(stream: IO[bytes]) -> Iterator[tuple[str, ET.Element]]:
     """События start/end кусками. DOCTYPE/ENTITY не принимаем (XXE, «миллиард смешков»)."""
@@ -251,6 +258,7 @@ def _xml_events(stream: IO[bytes]) -> Iterator[tuple[str, ET.Element]]:
             guard.feed(chunk)  # раньше основного разбора: сущности не должны раскрываться
             parser.feed(chunk)
             yield from parser.read_events()
+        guard.close()  # отложенный хвост сторож тоже разбирает первым
         parser.close()
         yield from parser.read_events()
     except (ET.ParseError, expat.ExpatError) as e:

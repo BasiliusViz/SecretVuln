@@ -66,6 +66,13 @@ ROUTES: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/intel/{source}"): "global",
     ("GET", "/api/v1/intel/cwe-categories"): "global",  # справочник без путей проектов
     ("POST", "/api/v1/metrics/aggregate"): "list",
+    # личный дашборд: только свои виджеты, чужой — 404
+    ("GET", "/api/v1/dashboard/widgets"): "self",
+    ("POST", "/api/v1/dashboard/widgets"): "self",
+    ("POST", "/api/v1/dashboard/widgets/defaults"): "self",
+    ("PUT", "/api/v1/dashboard/widgets/order"): "self",
+    ("PATCH", "/api/v1/dashboard/widgets/{widget_id}"): "self",
+    ("DELETE", "/api/v1/dashboard/widgets/{widget_id}"): "self",
     # выводы ИИ
     ("GET", "/api/v1/findings/{finding_id}/analyses"): "point",
     ("POST", "/api/v1/findings/{finding_id}/analyses"): "point",

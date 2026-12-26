@@ -219,3 +219,15 @@ def test_xml_doctype_utf16_rejected(tmp_path, encoding):
     xml.write_bytes(text.encode(encoding))
     with pytest.raises(IntelFormatError, match="DOCTYPE"):
         _rows(IntelSource.bdu, xml)
+
+
+def test_xml_doctype_in_short_last_chunk_rejected(tmp_path, monkeypatch):
+    # комментарий длиннее куска, DOCTYPE с сущностью — в коротком последнем: разбор не должен отстать
+    from app.services.intel import parsers
+
+    monkeypatch.setattr(parsers, "CHUNK", 1 << 16)
+    xml = tmp_path / "bdu.xml"
+    tail = b'<!DOCTYPE v [<!ENTITY a "b">]><vulnerabilities>&a;</vulnerabilities>'
+    xml.write_bytes(b"<!--" + b"x" * ((1 << 16) + 100) + b"-->" + tail)
+    with pytest.raises(IntelFormatError, match="DOCTYPE"):
+        _rows(IntelSource.bdu, xml)

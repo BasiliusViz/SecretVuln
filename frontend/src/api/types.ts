@@ -355,8 +355,8 @@ export interface NoisyRule {
   top_reasons: { reason_tag: string; count: number }[];
 }
 
-export type MetricName = "count" | "opened" | "resolved" | "overdue" | "sla_ratio" | "mttr_days" | "ai_agreement";
-export type MetricGroupBy = "none" | "severity" | "scanner" | "team" | "entity" | "week" | "ai_agent" | "ai_model" | "cwe_category";
+export type MetricName = "count" | "total" | "opened" | "resolved" | "overdue" | "sla_ratio" | "mttr_days" | "ai_agreement";
+export type MetricGroupBy = "none" | "severity" | "scanner" | "team" | "entity" | "week" | "ai_agent" | "ai_model" | "cwe_category" | "status" | "rule_id" | "cwe";
 export type MetricPeriod = "7d" | "30d" | "90d" | "365d";
 
 /** JSON виджета дашборда — то же, что принимает POST /metrics/aggregate */
@@ -364,7 +364,7 @@ export interface MetricQuery {
   metric: MetricName;
   group_by?: MetricGroupBy;
   period?: MetricPeriod;
-  filters?: { severity?: Severity[]; scanner?: string; entity_id?: string; tag?: string; kev?: boolean };
+  filters?: { severity?: Severity[]; scanner?: string; status?: string[]; entity_id?: string; tag?: string; kev?: boolean };
 }
 
 export interface MetricRow {
@@ -380,6 +380,21 @@ export interface MetricResult {
   group_by: MetricGroupBy;
   period: MetricPeriod;
   rows: MetricRow[];
+}
+
+export type ChartType = "number" | "bar" | "hbar" | "line" | "pie" | "table";
+export type WidgetWidth = "half" | "full";
+
+export interface WidgetConfig extends MetricQuery {
+  chart_type: ChartType;
+}
+
+export interface DashboardWidget {
+  id: string;
+  title: string | null;
+  config: WidgetConfig;
+  position: number;
+  width: WidgetWidth;
 }
 
 export interface BulkResult {
@@ -450,4 +465,5 @@ export const AUDIT_ACTION_GROUPS: Record<string, string[]> = {
   sla: ["sla_policy."],
   imports: ["import."],
   memories: ["memory."],
+  dashboard: ["dashboard_widget."],
 };

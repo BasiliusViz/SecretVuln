@@ -138,8 +138,11 @@ API: `GET /api/v1/imports` (все), `GET /api/v1/imports/{id}`, `GET /api/v1/en
 
 ## Дашборд
 
-Конфигурация виджета — JSON `{chart_type, group_by, period, filters}`; набор виджетов «Обзора» задан конфигами в коде фронтенда. Backend отдаёт агрегаты через generic `POST /metrics/aggregate` (этап 3), Recharts рендерит по chart_type. Ничего не хардкодить под конкретные графики. Личные дашборды (таблица `dashboard_widgets`, конструктор) — **отложены** до запроса пользователей, спека: `docs/superpowers/specs/2026-10-05-stage6-dashboard-widgets.md`.
+Конфигурация виджета — JSON `{chart_type, metric, group_by, period, filters}`. Backend отдаёт агрегаты через generic `POST /metrics/aggregate` (этап 3), Recharts рендерит по `chart_type`. Ничего не хардкодить под конкретные графики.
 
+- **Личные виджеты** — `dashboard_widgets` (миграция `0024`), API `/dashboard/widgets` (`api/dashboard.py`, право `finding:read`): до 30 на пользователя, чужой → 404 даже суперпользователю, все изменения в аудите. Виджет — только настройка: данные считаются под правами смотрящего, проект вне видимости → 404 и «нет доступа» в карточке.
+- **Совместимость** метрики, группировки и вида графика — `chart_types` в `schemas/dashboard.py`; зеркало в `components/dashboard/widgetConfig.ts`, менять вместе.
+- **UI**: пока своих виджетов нет, «Обзор» показывает стандартный вид; «Настроить» создаёт набор `DEFAULT_WIDGETS` (`services/dashboard.py`), дальше — конструктор `WidgetEditor`. Плитки «KEV», «Согласие с ИИ» и последние находки фиксированные.
 
 ## История (2026-07-06)
 
