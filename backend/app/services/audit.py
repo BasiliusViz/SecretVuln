@@ -71,6 +71,12 @@ MEMORY_SUGGEST = "memory.suggest"  # предложено системой по�
 
 INTEL_LOAD = "intel.load"  # загрузка справочника (пишет воркер load_intel, и при ошибке)
 
+DASHBOARD_WIDGET_CREATE = "dashboard_widget.create"
+DASHBOARD_WIDGET_UPDATE = "dashboard_widget.update"
+DASHBOARD_WIDGET_DELETE = "dashboard_widget.delete"
+DASHBOARD_WIDGET_REORDER = "dashboard_widget.reorder"
+DASHBOARD_WIDGET_DEFAULTS = "dashboard_widget.defaults"
+
 ACTIONS: tuple[str, ...] = tuple(
     v for k, v in dict(globals()).items() if k.isupper() and isinstance(v, str) and "." in v
 )
@@ -109,6 +115,7 @@ FIELDS: dict[str, tuple[str, ...]] = {
         "entity_id", "scanner", "rule_id", "cwe", "path_glob",
         "decision", "reason_tag", "reason", "status", "source",
     ),
+    "dashboard_widget": ("title", "config", "width"),
 }
 
 # Ссылки, рядом с которыми пишется имя: UUID в журнале ничего не скажет аудитору,

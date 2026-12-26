@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import {
@@ -15,6 +15,7 @@ import { apiFetch } from "../api/client";
 import { apiJson } from "../api/json";
 import { OPEN_STATUSES } from "../api/types";
 import type {
+  DashboardWidget,
   EntityNode,
   Finding,
   MetricPeriod,
@@ -22,8 +23,11 @@ import type {
   MetricResult,
   MetricRow,
 } from "../api/types";
+import { WidgetCard, type WidgetAction } from "../components/dashboard/WidgetCard";
+import { weeksOf, widgetTitle } from "../components/dashboard/widgetConfig";
+import { WidgetEditor } from "../components/dashboard/WidgetEditor";
 import { SEVERITY_ICONS, SeverityBadge } from "../components/SeverityBadge";
-import { MONO } from "../components/ui";
+import { MONO, PRIMARY_BUTTON } from "../components/ui";
 import { SEVERITY_ORDER, useSeverityColors } from "../theme/severity";
 
 const PERIODS: MetricPeriod[] = ["30d", "90d", "365d"];
@@ -75,6 +79,9 @@ const WEEKLY: {
   },
 ];
 const OVERDUE_BY_TEAM: MetricQuery = { metric: "overdue", group_by: "team" };
+// не ложатся в конфиг виджета (ссылка в список, счётчик выводов) — остаются и на своём дашборде
+const FIXED_TILES = ["kev", "aiAgreement"];
+const WIDGETS_URL = "/api/v1/dashboard/widgets";
 
 async function aggregate(
   query: MetricQuery,
@@ -90,24 +97,6 @@ async function aggregate(
       : query.filters,
   });
   return res.ok && res.data ? res.data.rows : null;
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** Понедельники (YYYY-MM-DD, UTC) за период — чтобы недели без событий не выпадали из графика. */
-function weeksOf(period: MetricPeriod): string[] {
-  const now = new Date();
-  const today = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate(),
-  );
-  const monday = today - ((new Date(today).getUTCDay() + 6) % 7) * DAY_MS;
-  const start = today - parseInt(period, 10) * DAY_MS;
-  const weeks: string[] = [];
-  for (let d = monday; d + 7 * DAY_MS > start; d -= 7 * DAY_MS)
-    weeks.unshift(new Date(d).toISOString().slice(0, 10));
-  return weeks;
 }
 
 function formatValue(tile: Tile, value: number | null | undefined): string {
@@ -242,21 +231,80 @@ export function Dashboard() {
     MetricRow[] | null | "error"
   >(null);
 
+  // null — идёт загрузка; без своих виджетов (или без права на них) — стандартный набор
+  const [widgets, setWidgets] = useState<DashboardWidget[] | null | "forbidden" | "error">(null);
+  // undefined — конструктор закрыт, null — новый виджет
+  const [editing, setEditing] = useState<DashboardWidget | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [widgetError, setWidgetError] = useState<string | null>(null);
+  const own = Array.isArray(widgets) ? widgets : [];
+  const mode = widgets === null ? "loading" : own.length > 0 ? "custom" : "standard";
+
+  const loadWidgets = useCallback(async () => {
+    const res = await apiJson<DashboardWidget[]>(WIDGETS_URL);
+    if (res.ok && Array.isArray(res.data)) setWidgets(res.data);
+    else setWidgets(res.status === 403 ? "forbidden" : "error");
+  }, []);
   useEffect(() => {
+    void loadWidgets();
+  }, [loadWidgets]);
+
+  /** Изменение набора: ошибку показываем, список в любом случае перечитываем. */
+  const mutate = async (url: string, method: string, body?: unknown) => {
+    setBusy(true);
+    setWidgetError(null);
+    const res = await apiJson(url, method, body);
+    if (!res.ok) setWidgetError(res.error || t("widgets.saveError"));
+    await loadWidgets();
+    setBusy(false);
+  };
+
+  const isNumber = (w: DashboardWidget) => w.config.chart_type === "number";
+  const numberWidgets = own.filter(isNumber);
+  const chartWidgets = own.filter((w) => !isNumber(w));
+
+  const onWidgetAction = (widget: DashboardWidget, action: WidgetAction) => {
+    const url = `${WIDGETS_URL}/${widget.id}`;
+    if (action === "edit") return setEditing(widget);
+    if (action === "width")
+      return void mutate(url, "PATCH", { width: widget.width === "full" ? "half" : "full" });
+    if (action === "delete") {
+      const name = widget.title ?? widgetTitle(t, widget.config);
+      if (window.confirm(t("widgets.deleteConfirm", { name }))) void mutate(url, "DELETE");
+      return;
+    }
+    // меняем местами с соседом в той же секции — плитки и графики идут раздельно
+    const section = isNumber(widget) ? numberWidgets : chartWidgets;
+    const other = section[section.indexOf(widget) + (action === "up" ? -1 : 1)];
+    if (!other) return;
+    const ids = own.map((w) =>
+      w.id === widget.id ? other.id : w.id === other.id ? widget.id : w.id,
+    );
+    void mutate(`${WIDGETS_URL}/order`, "PUT", { ids });
+  };
+
+  useEffect(() => {
+    if (mode === "loading") return;
     let alive = true;
     setTileRows({});
     setWeekly(null);
     setOverdueTeams(null);
+    const tiles = mode === "custom" ? TILES.filter((x) => FIXED_TILES.includes(x.id)) : TILES;
     void Promise.all(
-      TILES.map((tile) => aggregate(tile.query, period, entityId)),
+      tiles.map((tile) => aggregate(tile.query, period, entityId)),
     ).then((results) => {
       if (!alive) return;
       setTileRows(
         Object.fromEntries(
-          TILES.map((tile, i) => [tile.id, results[i]?.[0] ?? null]),
+          tiles.map((tile, i) => [tile.id, results[i]?.[0] ?? null]),
         ),
       );
     });
+    if (mode === "custom") {
+      return () => {
+        alive = false;
+      };
+    }
     void Promise.all(
       WEEKLY.map((w) => aggregate(w.query, period, entityId)),
     ).then(([opened, resolved]) => {
@@ -290,7 +338,7 @@ export function Dashboard() {
     return () => {
       alive = false;
     };
-  }, [period, entityId]);
+  }, [period, entityId, mode]);
 
   // Блоки «сейчас»: не зависят от периода, только от проекта
   useEffect(() => {
@@ -352,6 +400,70 @@ export function Dashboard() {
   const loading = <p className="dash-muted">{t("common.loading")}</p>;
   const failed = <p className="dash-muted">{t("common.error")}</p>;
 
+  const recentCard = (
+      <div className="dash-card" style={{ padding: 0, overflow: "hidden" }}>
+        <div className="dash-card-head" style={{ padding: "14px 16px 0" }}>
+          <span className="dash-card-title">{t("dashboard.recent")}</span>
+        </div>
+        {recent === null ? (
+          <div style={{ padding: "0 16px 14px" }}>{loading}</div>
+        ) : recent === "error" ? (
+          <div style={{ padding: "0 16px 14px" }}>{failed}</div>
+        ) : recent.length === 0 ? (
+          <p className="dash-muted" style={{ padding: "0 16px 14px" }}>
+            {t("dashboard.recentEmpty")}
+          </p>
+        ) : (
+          <div style={{ overflowX: "auto" }}>
+            <table className="dash-table">
+              <thead>
+                <tr>
+                  <th>{t("vulns.number")}</th>
+                  <th>{t("vulns.name")}</th>
+                  <th>{t("severity.label")}</th>
+                  <th>{t("vulns.project")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.map((f) => (
+                  <tr key={f.id} onClick={() => navigate(`/f/SV-${f.number}`)}>
+                    <td style={{ ...MONO, whiteSpace: "nowrap" }}>
+                      <Link
+                        to={`/f/SV-${f.number}`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        SV-{f.number}
+                      </Link>
+                    </td>
+                    <td style={{ fontWeight: 500 }}>{f.title.slice(0, 100)}</td>
+                    <td>
+                      <SeverityBadge severity={f.severity} />
+                    </td>
+                    <td style={{ ...MONO, color: "var(--text-secondary)" }}>
+                      {entityPaths.get(f.entity_id) ?? t("common.none")}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+  );
+
+  const widgetCard = (widget: DashboardWidget, section: DashboardWidget[]) => (
+    <WidgetCard
+      key={widget.id}
+      widget={widget}
+      entityId={entityId}
+      entityPaths={entityPaths}
+      first={section[0] === widget}
+      last={section[section.length - 1] === widget}
+      busy={busy}
+      onAction={(action) => onWidgetAction(widget, action)}
+    />
+  );
+
   return (
     <div>
       <div className="dash-head">
@@ -366,6 +478,20 @@ export function Dashboard() {
           </p>
         </div>
         <div className="dash-controls">
+          {mode === "standard" && widgets !== "forbidden" && widgets !== "error" && (
+            <button
+              disabled={busy}
+              title={t("widgets.customizeHint")}
+              onClick={() => void mutate(`${WIDGETS_URL}/defaults`, "POST")}
+            >
+              {t("widgets.customize")}
+            </button>
+          )}
+          {mode === "custom" && (
+            <button style={PRIMARY_BUTTON} disabled={busy} onClick={() => setEditing(null)}>
+              {t("widgets.add")}
+            </button>
+          )}
           <select
             aria-label={t("vulns.project")}
             value={entityId}
@@ -392,6 +518,36 @@ export function Dashboard() {
         </div>
       </div>
 
+      {widgetError && (
+        <p role="alert" style={{ color: "var(--sev-critical-text)" }}>{widgetError}</p>
+      )}
+      {widgets === "error" && <p className="dash-muted">{t("widgets.loadError")}</p>}
+      {mode === "loading" ? (
+        loading
+      ) : mode === "custom" ? (
+        <>
+          <div className="dash-grid">
+            {numberWidgets.map((w) => widgetCard(w, numberWidgets))}
+            {TILES.filter((tile) => FIXED_TILES.includes(tile.id)).map((tile) => (
+              <MetricTile
+                key={tile.id}
+                tile={tile}
+                row={tileRows[tile.id]}
+                period={period}
+                entityId={entityId}
+              />
+            ))}
+          </div>
+          <p className="stat-hint" style={{ margin: "0 0 12px" }}>{t("widgets.periodNote")}</p>
+          {chartWidgets.length > 0 && (
+            <div className="widget-grid">
+              {chartWidgets.map((w) => widgetCard(w, chartWidgets))}
+            </div>
+          )}
+          {recentCard}
+        </>
+      ) : (
+      <>
       <div className="dash-grid">
         {TILES.map((tile) => (
           <MetricTile
@@ -579,54 +735,21 @@ export function Dashboard() {
         </div>
       </div>
 
-      <div className="dash-card" style={{ padding: 0, overflow: "hidden" }}>
-        <div className="dash-card-head" style={{ padding: "14px 16px 0" }}>
-          <span className="dash-card-title">{t("dashboard.recent")}</span>
-        </div>
-        {recent === null ? (
-          <div style={{ padding: "0 16px 14px" }}>{loading}</div>
-        ) : recent === "error" ? (
-          <div style={{ padding: "0 16px 14px" }}>{failed}</div>
-        ) : recent.length === 0 ? (
-          <p className="dash-muted" style={{ padding: "0 16px 14px" }}>
-            {t("dashboard.recentEmpty")}
-          </p>
-        ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table className="dash-table">
-              <thead>
-                <tr>
-                  <th>{t("vulns.number")}</th>
-                  <th>{t("vulns.name")}</th>
-                  <th>{t("severity.label")}</th>
-                  <th>{t("vulns.project")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recent.map((f) => (
-                  <tr key={f.id} onClick={() => navigate(`/f/SV-${f.number}`)}>
-                    <td style={{ ...MONO, whiteSpace: "nowrap" }}>
-                      <Link
-                        to={`/f/SV-${f.number}`}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        SV-{f.number}
-                      </Link>
-                    </td>
-                    <td style={{ fontWeight: 500 }}>{f.title.slice(0, 100)}</td>
-                    <td>
-                      <SeverityBadge severity={f.severity} />
-                    </td>
-                    <td style={{ ...MONO, color: "var(--text-secondary)" }}>
-                      {entityPaths.get(f.entity_id) ?? t("common.none")}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {recentCard}
+      </>
+      )}
+      {editing !== undefined && (
+        <WidgetEditor
+          widget={editing}
+          entities={entities}
+          entityId={entityId}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            void loadWidgets();
+          }}
+        />
+      )}
     </div>
   );
 }

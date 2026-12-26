@@ -510,3 +510,152 @@ textarea {
 .dash-table tbody tr:hover {
   background: var(--accent-bg);
 }
+
+/* Личные виджеты дашборда */
+.widget-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+  align-items: start;
+}
+
+.widget-full {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 820px) {
+  .widget-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.widget-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.widget-menu {
+  position: relative;
+  flex: none;
+}
+
+.widget-menu-toggle {
+  border: 0;
+  padding: 0 8px;
+  color: var(--text-muted);
+}
+
+.widget-menu-list {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  z-index: 10;
+  display: grid;
+  min-width: 170px;
+  padding: 4px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.widget-menu-list button {
+  border: 0;
+  text-align: left;
+}
+
+.hbars .hbar-label {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dash-table.plain tbody tr {
+  cursor: default;
+}
+
+.dash-table.plain tbody tr:hover {
+  background: none;
+}
+
+.widget-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+.widget-pie ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.widget-pie li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.widget-pie i {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.widget-form {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.widget-form label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.widget-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.widget-form select,
+.widget-form input {
+  min-width: 0;
+}
+
+.widget-form fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.widget-form legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.widget-form label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.widget-preview {
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  padding: 10px 12px;
+}

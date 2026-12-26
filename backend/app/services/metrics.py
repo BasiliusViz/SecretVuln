@@ -2,6 +2,7 @@
 
 Метрики:
 - count     — открытые находки сейчас (срез);
+- total     — все находки любого статуса (срез);
 - opened    — появились за период (по first_seen);
 - resolved  — сколько находок закрыто за период;
 - overdue   — открытые с истёкшим сроком сейчас (срез);
@@ -55,6 +56,7 @@ PERIOD_DAYS = {"7d": 7, "30d": 30, "90d": 90, "365d": 365}
 # Колонка времени метрики: для периода и для группировки по неделям
 TIME_COLUMN = {
     "count": Finding.first_seen,
+    "total": Finding.first_seen,
     "opened": Finding.first_seen,
     "resolved": FindingEvent.created_at,
     "overdue": Finding.due_at,
@@ -65,12 +67,15 @@ TIME_COLUMN = {
 # Метрики по событиям закрытия: Finding JOIN FindingEvent
 CLOSURE = {"resolved", "mttr_days"}
 # Метрики-срезы: период к ним не применяется (кроме группировки по неделям)
-SNAPSHOT = {"count", "overdue", "sla_ratio"}
+SNAPSHOT = {"count", "total", "overdue", "sla_ratio"}
 GROUP_COLUMN = {
     "severity": Finding.severity,
     "scanner": Finding.scanner,
     "team": Finding.assignee_group_id,
     "entity": Finding.entity_id,
+    "status": Finding.status,
+    "rule_id": Finding.rule_id,
+    "cwe": Finding.cwe,
     "ai_agent": AiAnalysis.agent,
     "ai_model": AiAnalysis.model,
     "cwe_category": IntelCwe.category,  # через LEFT JOIN intel_cwe по findings.cwe
@@ -169,6 +174,8 @@ async def _filter_conditions(db: AsyncSession, query: MetricQuery) -> list:
         conds.append(Finding.severity.in_(f.severity))
     if f.scanner:
         conds.append(Finding.scanner == f.scanner)
+    if f.status:
+        conds.append(Finding.status.in_(f.status))
     if f.entity_id:
         entity = await db.get(Entity, f.entity_id)
         conds.append(
