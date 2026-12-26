@@ -76,7 +76,7 @@ async def _create_import(
     close_missing: bool,
     confirm_empty: bool,
 ) -> ImportCreated:
-    content = await file.read()
+    content = await file.read(MAX_SARIF_SIZE + 1)  # больше лимита в память не берём
     if len(content) > MAX_SARIF_SIZE:
         raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "File too large (max 50 MB)")
 

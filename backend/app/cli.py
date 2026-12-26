@@ -141,7 +141,8 @@ BUILTIN_ROLES: dict[str, tuple[str, list[tuple[str, str]]]] = {
 }
 
 
-async def seed_roles() -> None:
+async def seed_roles(*, missing_only: bool = False) -> None:
+    """`missing_only` — не трогать существующие роли: их права могли поменять в админке."""
     from sqlalchemy import select
 
     from app.authz.enforcer import set_role_permissions
@@ -150,6 +151,8 @@ async def seed_roles() -> None:
     async with async_session_factory() as db:
         for name, (desc, perms) in BUILTIN_ROLES.items():
             role = await db.scalar(select(Role).where(Role.name == name))
+            if role is not None and missing_only:
+                continue
             if role is None:
                 role = Role(name=name, description=desc, is_builtin=True)
                 db.add(role)
@@ -158,8 +161,9 @@ async def seed_roles() -> None:
                 role.description = desc
                 role.is_builtin = True
                 action = "обновлена"
-            await db.commit()
+            # права раньше роли: при сбое между шагами роль без прав не останется «готовой»
             set_role_permissions(name, perms)
+            await db.commit()
             print(f"✓ роль «{name}» {action} ({len(perms)} прав)")
 
         from app.services.intel.builtin import seed_builtin_cwe
@@ -186,7 +190,7 @@ def _cmd_backfill_intel(args: argparse.Namespace) -> int:
 
 
 def _cmd_seed_roles(args: argparse.Namespace) -> int:
-    asyncio.run(seed_roles())
+    asyncio.run(seed_roles(missing_only=args.missing_only))
     return 0
 
 
@@ -240,6 +244,10 @@ def main() -> int:
     pu.set_defaults(func=_cmd_create_user)
 
     ps = sub.add_parser("seed-roles", help="Создать встроенные роли с правами и справочник CWE")
+    ps.add_argument(
+        "--missing-only", action="store_true",
+        help="Только создать недостающие роли; права существующих не сбрасывать",
+    )
     ps.set_defaults(func=_cmd_seed_roles)
 
     pb = sub.add_parser(

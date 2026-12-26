@@ -57,7 +57,7 @@ services:
     pull_policy: build
     build: ./backend
     environment: *backend-env
-    command: sh -c "alembic upgrade head && python -m app.cli seed-roles"
+    command: sh -c "alembic upgrade head && python -m app.cli seed-roles --missing-only"
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,7 +120,7 @@ services:
     pull_policy: build
     build: ./frontend
     ports:
-      - "${SV_HTTP_PORT:-8080}:8080"
+      - "${SV_HTTP_BIND:-127.0.0.1}:${SV_HTTP_PORT:-8080}:8080"   # HTTPS нет — наружу только через прокси с TLS
     depends_on:
       api:
         condition: service_healthy

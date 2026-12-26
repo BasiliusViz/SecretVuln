@@ -34,6 +34,15 @@ if (-not (Test-Path $envFile)) {
     $text = [System.IO.File]::ReadAllText((Join-Path $root ".env.prod.example"))
     $text = $text -replace "(?m)^SV_DB_PASSWORD=[^\r\n]*", "SV_DB_PASSWORD=$(New-Secret)"
     $text = $text -replace "(?m)^SV_JWT_SECRET=[^\r\n]*", "SV_JWT_SECRET=$(New-Secret)"
+    # Сначала пустой файл с доступом только владельцу, потом секреты
+    New-Item -ItemType File -Path $envFile | Out-Null
+    if ($env:OS -eq "Windows_NT") {
+        $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        & icacls $envFile /inheritance:r /grant:r "*${me}:F" | Out-Null
+    } else {
+        & chmod 600 $envFile
+    }
+    if ($LASTEXITCODE -ne 0) { Remove-Item $envFile; throw "Не удалось ограничить доступ к .env.prod" }
     Save-Text $envFile $text
     Write-Host "Создан .env.prod со случайными секретами. Сохраните его копию." -ForegroundColor Yellow
 }
